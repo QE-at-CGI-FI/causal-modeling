@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
       - name: Collect the site
-        run: mkdir _site && cp -r index.html cgi-style.css samples _site/
+        run: mkdir _site && cp -r index.html cgi-style.css favicon.svg samples _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
