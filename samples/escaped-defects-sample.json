@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "title": "Why escaped defects keep growing",
+  "credit": "Illustrative sample, made up to show the notation",
+  "groups": [
+    {
+      "id": "82sj6yh",
+      "name": "Counterbalancing influence",
+      "color": "green"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pressure",
+      "text": "schedule\npressure",
+      "x": 600,
+      "y": 70,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "debt",
+      "text": "technical\ndebt",
+      "x": 290,
+      "y": 160,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "flaky",
+      "text": "flaky\ntests",
+      "x": 170,
+      "y": 380,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "trust",
+      "text": "trust in\ntest results",
+      "x": 290,
+      "y": 600,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "manual",
+      "text": "manual\nregression effort",
+      "x": 600,
+      "y": 690,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "explore",
+      "text": "time for\nexploratory testing",
+      "x": 920,
+      "y": 600,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "escaped",
+      "text": "escaped\ndefects",
+      "x": 1040,
+      "y": 380,
+      "group": null,
+      "problem": true
+    },
+    {
+      "id": "incidents",
+      "text": "production\nincidents",
+      "x": 910,
+      "y": 160,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "health",
+      "text": "test health\ninvestment",
+      "x": -60,
+      "y": 180,
+      "group": "82sj6yh",
+      "problem": false
+    }
+  ],
+  "edges": [
+    {
+      "id": "dwxdc97",
+      "from": "pressure",
+      "to": "debt",
+      "sign": "+",
+      "bend": 25,
+      "delay": true,
+      "note": ""
+    },
+    {
+      "id": "ufd4apz",
+      "from": "debt",
+      "to": "flaky",
+      "sign": "+",
+      "bend": 25,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "aaiqkcy",
+      "from": "flaky",
+      "to": "trust",
+      "sign": "-",
+      "bend": 25,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "mpcr2rx",
+      "from": "trust",
+      "to": "manual",
+      "sign": "-",
+      "bend": 25,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "ax75syh",
+      "from": "manual",
+      "to": "explore",
+      "sign": "-",
+      "bend": 25,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "jb8fmm3",
+      "from": "explore",
+      "to": "escaped",
+      "sign": "-",
+      "bend": 25,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "yhe1b6g",
+      "from": "escaped",
+      "to": "incidents",
+      "sign": "+",
+      "bend": 25,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "gwvggrp",
+      "from": "incidents",
+      "to": "pressure",
+      "sign": "+",
+      "bend": 25,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "txpt2zg",
+      "from": "pressure",
+      "to": "explore",
+      "sign": "-",
+      "bend": 0,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "eewmig5",
+      "from": "manual",
+      "to": "pressure",
+      "sign": "+",
+      "bend": 0,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "zq9sznv",
+      "from": "debt",
+      "to": "escaped",
+      "sign": "+",
+      "bend": 0,
+      "delay": true,
+      "note": ""
+    },
+    {
+      "id": "j218yzu",
+      "from": "health",
+      "to": "flaky",
+      "sign": "-",
+      "bend": 0,
+      "delay": true,
+      "note": ""
+    },
+    {
+      "id": "c2o04uj",
+      "from": "pressure",
+      "to": "health",
+      "sign": "?",
+      "bend": 60,
+      "delay": false,
+      "note": "When deadlines get tight, do we protect time for fixing flaky tests and test debt, or cut it first? Protecting it costs now and pays back later."
+    }
+  ]
+}

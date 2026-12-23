@@ -1,0 +1,4 @@
+.DS_Store
+_site/
+# Reference screenshots from talks stay local
+Screenshot*.png

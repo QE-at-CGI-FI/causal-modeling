@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "title": "Why provisioning takes so long",
+  "credit": "Based on a causal loop diagram by Elizabeth Hendrickson",
+  "groups": [
+    {
+      "id": "vd1xmos",
+      "name": "Counterbalancing influence",
+      "color": "amber"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "manual",
+      "text": "manual\ndeploy\nsteps",
+      "x": 760,
+      "y": 60,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "auto",
+      "text": "automation\ninvestment",
+      "x": 1080,
+      "y": 60,
+      "group": "vd1xmos",
+      "problem": false
+    },
+    {
+      "id": "handoffs",
+      "text": "handoffs",
+      "x": 540,
+      "y": 210,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "ops",
+      "text": "ops\ncapacity",
+      "x": 240,
+      "y": 360,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "time",
+      "text": "time to\nprovision",
+      "x": 850,
+      "y": 380,
+      "group": null,
+      "problem": true
+    },
+    {
+      "id": "competing",
+      "text": "competing\npriorities",
+      "x": 290,
+      "y": 580,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "approvals",
+      "text": "approvals\nneeded",
+      "x": 920,
+      "y": 640,
+      "group": null,
+      "problem": false
+    },
+    {
+      "id": "dc",
+      "text": "datacenter\ncapacity",
+      "x": 650,
+      "y": 680,
+      "group": null,
+      "problem": false
+    }
+  ],
+  "edges": [
+    {
+      "id": "t46afoz",
+      "from": "auto",
+      "to": "manual",
+      "sign": "-",
+      "bend": 0,
+      "delay": true,
+      "note": ""
+    },
+    {
+      "id": "03xfung",
+      "from": "manual",
+      "to": "handoffs",
+      "sign": "?",
+      "bend": -15,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "rl1adjg",
+      "from": "manual",
+      "to": "time",
+      "sign": "+",
+      "bend": 20,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "a7z4dbk",
+      "from": "handoffs",
+      "to": "time",
+      "sign": "+",
+      "bend": 30,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "debkuhj",
+      "from": "ops",
+      "to": "manual",
+      "sign": "?",
+      "bend": -120,
+      "delay": false,
+      "note": "Do we spend ops capacity on removing manual steps, or on keeping today's deployments running? The first slows us down now and speeds us up later."
+    },
+    {
+      "id": "n0vg16n",
+      "from": "ops",
+      "to": "time",
+      "sign": "-",
+      "bend": 0,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "d6ee5fd",
+      "from": "time",
+      "to": "competing",
+      "sign": "+",
+      "bend": -80,
+      "delay": true,
+      "note": ""
+    },
+    {
+      "id": "i26asje",
+      "from": "competing",
+      "to": "ops",
+      "sign": "-",
+      "bend": 10,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "lwmbiqo",
+      "from": "dc",
+      "to": "approvals",
+      "sign": "?",
+      "bend": 8,
+      "delay": false,
+      "note": ""
+    },
+    {
+      "id": "170xax1",
+      "from": "approvals",
+      "to": "time",
+      "sign": "?",
+      "bend": 0,
+      "delay": false,
+      "note": ""
+    }
+  ]
+}

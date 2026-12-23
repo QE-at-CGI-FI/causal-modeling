@@ -1,0 +1,1188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Causal modeling</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="cgi-style.css">
+  <style>
+    /* ---------- Layout: full-height canvas app on the CGI shell ---------- */
+    .app { height: 100vh; min-height: 0; grid-template-columns: 300px 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    .sidebar { overflow-y: auto; gap: 28px; padding: 20px 16px; }
+    .app.is-collapsed { grid-template-columns: 0 1fr; }
+    .app.is-collapsed .sidebar { visibility: hidden; padding: 0; border: 0; overflow: hidden; }
+    .icon-btn[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+    .main { padding: 0; position: relative; overflow: hidden; }
+    .side-block .section-head { margin-bottom: 10px; flex-direction: column; gap: 2px; }
+    .side-block > * + * { margin-top: 12px; }
+
+    .title-input {
+      font: inherit; font-size: var(--fs-lg); color: var(--text-muted);
+      background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm);
+      padding: 3px 8px; min-width: 100px; width: auto; flex: 0 1 34ch;
+    }
+    .app-title { white-space: nowrap; }
+    #loop-pills { flex-wrap: nowrap; }
+    .topbar .hint, .topbar .btn { white-space: nowrap; }
+    .credit {
+      position: absolute; left: 16px; top: 14px; max-width: calc(100% - 32px);
+      padding: 5px 10px; font-size: var(--fs-sm); color: var(--text-muted);
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    }
+    .credit:empty { display: none; }
+    @media (min-width: 821px) { .topbar, .topbar-status { flex-wrap: nowrap; } }
+    @media (min-width: 821px) and (max-width: 1200px) { .btn-label { display: none; } .topbar .btn--sm { padding: 7px 9px; } }
+    @media (max-width: 1360px) { #counts { display: none; } }
+    .title-input:hover { border-color: var(--border); }
+    .title-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); color: var(--text); }
+    .btn--sm { padding: 6px 12px; font-size: 13px; }
+    .icon-btn:disabled { opacity: .4; cursor: default; }
+
+    /* ---------- Canvas ---------- */
+    .canvas {
+      width: 100%; height: 100%; display: block; touch-action: none; user-select: none;
+      background-color: var(--bg);
+      background-image: radial-gradient(var(--border-strong) 1px, transparent 1.2px);
+    }
+    .canvas.is-panning { cursor: grabbing; }
+    .canvas.is-connecting { cursor: crosshair; }
+    .node { cursor: grab; }
+    .node .handle { opacity: 0; cursor: crosshair; transition: opacity .12s; }
+    .node:hover .handle, .node.is-selected .handle { opacity: 1; }
+    .sign { cursor: pointer; }
+    .edge { cursor: pointer; }
+
+    .canvas-tools {
+      position: absolute; right: 16px; bottom: 16px;
+      display: flex; gap: 6px;
+    }
+    .canvas-tip {
+      position: absolute; left: 16px; bottom: 16px;
+      padding: 7px 12px; max-width: calc(100% - 200px);
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      font-size: var(--fs-sm); color: var(--text-muted);
+    }
+    .canvas-tip kbd, .howto kbd {
+      font: inherit; font-size: 11px; font-weight: 600;
+      padding: 0 5px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface-sunk);
+    }
+    .empty {
+      position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+    }
+    .empty[hidden] { display: none; }
+    .empty .card { pointer-events: auto; text-align: center; max-width: 380px; box-shadow: var(--shadow-float); }
+    .empty .action { justify-content: center; }
+    .empty .card { pointer-events: auto; }
+
+    .node-editor {
+      position: absolute; z-index: 5;
+      width: 190px; min-height: 0; resize: none;
+      text-align: center; font: 500 14px/1.35 var(--font);
+      padding: 8px 10px;
+      color: var(--text); background: var(--surface);
+      border: 1px solid var(--accent); border-radius: var(--radius);
+      box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow-float);
+      outline: none;
+    }
+
+    /* ---------- Sidebar parts ---------- */
+    .howto { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-muted); }
+    .howto li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; }
+    .howto .icon { margin-top: 2px; color: var(--text-faint); }
+    .howto strong { color: var(--text); font-weight: 600; }
+
+    .sign-key { display: grid; grid-template-columns: 26px 1fr; gap: 8px 10px; align-items: center; font-size: 13px; color: var(--text-muted); }
+    .sign-dot {
+      display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+      background: var(--surface); border: 1px solid var(--border-strong);
+      font-weight: 700; font-size: 15px; color: var(--text); line-height: 1;
+    }
+    .sign-dot.is-unknown { color: var(--accent); }
+
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .seg button {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      padding: 8px 4px; font: inherit; font-size: var(--fs-xs); color: var(--text-muted);
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
+    }
+    .seg button b { font-size: 18px; line-height: 1.1; color: var(--text); }
+    .seg button:hover { border-color: var(--border-strong); }
+    .seg button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .seg button[aria-pressed="true"] b { color: var(--accent); }
+
+    .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+    .swatch {
+      width: 28px; height: 28px; border-radius: 50%; padding: 0;
+      border: 1px solid var(--border-strong); cursor: pointer;
+      display: grid; place-items: center; color: var(--text-faint);
+    }
+    .swatch[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+    .swatch .icon { width: 14px; height: 14px; }
+
+    .group-row { display: grid; grid-template-columns: 28px 1fr 30px; gap: 8px; align-items: center; }
+    .group-row .input { padding: 6px 10px; }
+    .group-row .icon-btn { width: 30px; height: 30px; }
+    .group-count { font-size: var(--fs-xs); color: var(--text-faint); }
+
+    .toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+    .toggle input { margin-top: 3px; accent-color: var(--danger); }
+    .toggle--delay input { accent-color: var(--accent); }
+    .toggle small { display: block; color: var(--text-faint); font-size: var(--fs-sm); }
+
+    .edge-title { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .edge-title .icon { color: var(--text-faint); }
+
+    .loops { display: flex; flex-direction: column; gap: 6px; }
+    .loop-item {
+      display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start;
+      padding: 8px 10px; text-align: left; font: inherit; font-size: 13px; color: var(--text-muted);
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
+    }
+    .loop-item:hover { border-color: var(--border-strong); }
+    .loop-item[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+    .loop-item .pill { padding: 2px 8px; }
+    .loop-item .sign-dot { width: 22px; height: 22px; font-size: 13px; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+      padding: 9px 16px; border-radius: var(--radius);
+      background: var(--text); color: var(--surface); font-size: 13px; font-weight: 500;
+      box-shadow: var(--shadow-float); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 20;
+    }
+    .toast.is-on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 820px) {
+      .app, .app.is-collapsed { height: auto; min-height: 100vh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 70vh; }
+      .sidebar { gap: 16px; max-height: 45vh; padding: 16px; }
+      .canvas-tip { display: none; }
+      .app.is-collapsed { grid-template-rows: auto 0 70vh; }
+      .app.is-collapsed .main { height: 70vh; }
+    }
+  </style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus-circle" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="7"/><path d="M12 9v6M9 12h6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M4 18C8 6 16 6 20 12"/><path d="M16 12h4V8"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M14 7l5 5-5 5"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-none" viewBox="0 0 24 24"><path d="M6 18L18 6"/></symbol>
+  <symbol id="i-pane" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="topbar">
+    <button class="icon-btn" id="toggle-pane" aria-controls="sidebar" aria-expanded="true" aria-label="Hide the info pane" title="Hide the info pane (\)"><svg class="icon"><use href="#i-pane"/></svg></button>
+    <span class="brand-mark" aria-label="CGI">CGI</span>
+    <span class="app-title">Causal modeling</span>
+    <input class="title-input" id="title" aria-label="Model name" placeholder="Name this model" spellcheck="false">
+    <span class="spacer"></span>
+    <div class="topbar-status">
+      <span class="hint" id="counts"></span>
+      <span id="loop-pills" class="chips"></span>
+      <button class="icon-btn" id="undo" aria-label="Undo" title="Undo (⌘Z)"><svg class="icon"><use href="#i-undo"/></svg></button>
+      <button class="icon-btn" id="redo" aria-label="Redo" title="Redo (⇧⌘Z)"><svg class="icon"><use href="#i-redo"/></svg></button>
+      <button class="btn btn--secondary btn--sm" id="save-file" title="Download the model as a .json file you can open here again"><svg class="icon"><use href="#i-download"/></svg><span class="btn-label">Save file</span></button>
+      <button class="btn btn--secondary btn--sm" id="open-file" title="Open a .json model saved from this tool; replaces what is on the canvas"><svg class="icon"><use href="#i-upload"/></svg><span class="btn-label">Open file</span></button>
+      <button class="btn btn--primary btn--sm" id="save-image" title="Download the diagram as a PNG for slides and documents"><svg class="icon"><use href="#i-image"/></svg><span class="btn-label">Image</span></button>
+      <input type="file" id="file-input" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <aside class="sidebar" id="sidebar">
+    <section class="side-block" id="inspector"></section>
+    <section class="side-block" id="groups"></section>
+    <section class="side-block" id="choices"></section>
+    <section class="side-block" id="loops"></section>
+    <div class="sidebar-foot">
+      <div class="action">
+        <button class="btn btn--secondary btn--sm" id="new-model"><svg class="icon"><use href="#i-file"/></svg>New model</button>
+      </div>
+      <div class="field">
+        <label class="field-hint" for="load-example">Open an example (replaces the canvas; undo brings yours back)</label>
+        <select class="select" id="load-example">
+          <option value="">Examples…</option>
+        </select>
+      </div>
+      <span>Saved in this browser as you work. Undo brings back what you clear.</span>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <svg class="canvas" id="canvas" xmlns="http://www.w3.org/2000/svg">
+      <defs id="defs"></defs>
+      <g id="world"></g>
+    </svg>
+    <div class="empty" id="empty" hidden>
+      <div class="card">
+        <strong>Double-click anywhere to add your first factor</strong>
+        <div class="muted">A factor is something that can grow or shrink: lead time, trust, manual steps.</div>
+        <div class="action">
+          <span id="empty-examples" class="action"></span>
+        </div>
+      </div>
+    </div>
+    <div class="credit" id="credit"></div>
+    <div class="canvas-tip" id="tip">
+      <kbd>Double-click</kbd> add a factor · drag the <b style="color:var(--accent)">→</b> handle (or <kbd>Shift</kbd>-drag) to connect · drag a sign to bend · scroll to pan, pinch or <kbd>⌘</kbd>-scroll to zoom
+    </div>
+    <div class="canvas-tools">
+      <button class="icon-btn" id="zoom-out" aria-label="Zoom out"><svg class="icon"><use href="#i-zoom-out"/></svg></button>
+      <button class="icon-btn" id="zoom-in" aria-label="Zoom in"><svg class="icon"><use href="#i-zoom-in"/></svg></button>
+      <button class="icon-btn" id="fit" aria-label="Fit the model in view" title="Fit the model in view"><svg class="icon"><use href="#i-fit"/></svg></button>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ======================= Constants & state ======================= */
+  const STORAGE_KEY = 'causal-model-v1';
+  const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const SIGN_SYMBOL = { '+': '+', '-': '−', '?': '?' };
+  const SIGN_TEXT = {
+    '+': 'Grow together: when one grows, so does the other',
+    '-': 'Opposite: when one grows, the other shrinks',
+    '?': 'A choice: here we decide, so talk it through together',
+  };
+  const NEXT_SIGN = { '+': '-', '-': '?', '?': '+' };
+  const PALETTE = [
+    { key: 'amber',  light: '#fbebc6', dark: '#41331a' },
+    { key: 'green',  light: '#d8f0e1', dark: '#1d3727' },
+    { key: 'blue',   light: '#dbe8fb', dark: '#1e2e48' },
+    { key: 'violet', light: '#e8e1fb', dark: '#2f2752' },
+    { key: 'teal',   light: '#d5f0ee', dark: '#1a3836' },
+    { key: 'slate',  light: '#e4e5eb', dark: '#2d2f38' },
+  ];
+
+  let model = null;               // set at start-up
+  let view = { x: 0, y: 0, k: 1 };
+  let selection = null;           // { type: 'node' | 'edge', id }
+  let highlight = null;           // { key, edges:Set, nodes:Set }
+  let drag = null;                // current pointer interaction
+  let editing = null;             // { id, isNew }
+  const undoStack = [], redoStack = [];
+  const geo = new Map();          // node id -> { lines, rx, ry }
+
+  const $ = (id) => document.getElementById(id);
+  const svg = $('canvas'), world = $('world'), defs = $('defs'), main = $('main');
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const isDark = () => {
+    const t = document.documentElement.dataset.theme;
+    return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  };
+  const nodeById = (id) => model.nodes.find((n) => n.id === id);
+  const edgeById = (id) => model.edges.find((e) => e.id === id);
+  const groupById = (id) => model.groups.find((g) => g.id === id);
+  const paletteFill = (key) => { const p = PALETTE.find((x) => x.key === key) || PALETTE[0]; return isDark() ? p.dark : p.light; };
+  const label = (n) => (n ? (n.text || 'untitled').replace(/\s*\n\s*/g, ' ') : '?');
+
+  function emptyModel() {
+    return {
+      version: 1, title: '', credit: '',
+      nodes: [], edges: [],
+      groups: [{ id: uid(), name: 'Counterbalancing influence', color: 'amber' }],
+    };
+  }
+
+  function exampleProvisioning() {
+    const g1 = uid();
+    const n = (key, text, x, y, extra = {}) => ({ id: key, text, x, y, group: null, problem: false, ...extra });
+    const nodes = [
+      n('manual', 'manual\ndeploy\nsteps', 760, 60),
+      n('auto', 'automation\ninvestment', 1080, 60, { group: g1 }),
+      n('handoffs', 'handoffs', 540, 210),
+      n('ops', 'ops\ncapacity', 240, 360),
+      n('time', 'time to\nprovision', 850, 380, { problem: true }),
+      n('competing', 'competing\npriorities', 290, 580),
+      n('approvals', 'approvals\nneeded', 920, 640),
+      n('dc', 'datacenter\ncapacity', 650, 680),
+    ];
+    const e = (from, to, sign, bend = 0, delay = false, note = '') => ({ id: uid(), from, to, sign, bend, delay, note });
+    return {
+      version: 1, title: 'Why provisioning takes so long',
+      credit: 'Based on a causal loop diagram by Elizabeth Hendrickson',
+      groups: [{ id: g1, name: 'Counterbalancing influence', color: 'amber' }],
+      nodes,
+      edges: [
+        e('auto', 'manual', '-', 0, true),
+        e('manual', 'handoffs', '?', -15),
+        e('manual', 'time', '+', 20),
+        e('handoffs', 'time', '+', 30),
+        e('ops', 'manual', '?', -120, false, 'Do we spend ops capacity on removing manual steps, or on keeping today\'s deployments running? The first slows us down now and speeds us up later.'),
+        e('ops', 'time', '-', 0),
+        e('time', 'competing', '+', -80, true),
+        e('competing', 'ops', '-', 10),
+        e('dc', 'approvals', '?', 8),
+        e('approvals', 'time', '?', 0),
+      ],
+    };
+  }
+
+  function exampleQuality() {
+    const g1 = uid();
+    const n = (key, text, x, y, extra = {}) => ({ id: key, text, x, y, group: null, problem: false, ...extra });
+    const e = (from, to, sign, bend = 0, delay = false, note = '') => ({ id: uid(), from, to, sign, bend, delay, note });
+    return {
+      version: 1, title: 'Why escaped defects keep growing',
+      credit: 'Illustrative sample, made up to show the notation',
+      groups: [{ id: g1, name: 'Counterbalancing influence', color: 'green' }],
+      nodes: [
+        n('pressure', 'schedule\npressure', 600, 70),
+        n('debt', 'technical\ndebt', 290, 160),
+        n('flaky', 'flaky\ntests', 170, 380),
+        n('trust', 'trust in\ntest results', 290, 600),
+        n('manual', 'manual\nregression effort', 600, 690),
+        n('explore', 'time for\nexploratory testing', 920, 600),
+        n('escaped', 'escaped\ndefects', 1040, 380, { problem: true }),
+        n('incidents', 'production\nincidents', 910, 160),
+        n('health', 'test health\ninvestment', -60, 180, { group: g1 }),
+      ],
+      edges: [
+        e('pressure', 'debt', '+', 25, true),
+        e('debt', 'flaky', '+', 25),
+        e('flaky', 'trust', '-', 25),
+        e('trust', 'manual', '-', 25),
+        e('manual', 'explore', '-', 25),
+        e('explore', 'escaped', '-', 25),
+        e('escaped', 'incidents', '+', 25),
+        e('incidents', 'pressure', '+', 25),
+        e('pressure', 'explore', '-', 0),
+        e('manual', 'pressure', '+', 0),
+        e('debt', 'escaped', '+', 0, true),
+        e('health', 'flaky', '-', 0, true),
+        e('pressure', 'health', '?', 60, false, 'When deadlines get tight, do we protect time for fixing flaky tests and test debt, or cut it first? Protecting it costs now and pays back later.'),
+      ],
+    };
+  }
+  const EXAMPLES = [
+    { key: 'quality', label: 'Why escaped defects keep growing (sample)', short: 'Escaped defects', make: exampleQuality },
+    { key: 'provisioning', label: 'Why provisioning takes so long (Elizabeth Hendrickson)', short: 'Provisioning time', make: exampleProvisioning },
+  ];
+
+  /* ======================= Persistence & history ======================= */
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(model)); } catch (_) { /* storage full or blocked */ }
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) { const m = normalize(JSON.parse(raw)); if (m) { model = m; return true; } }
+    } catch (_) { /* ignore broken storage */ }
+    return false;
+  }
+  function normalize(m) {
+    if (!m || !Array.isArray(m.nodes) || !Array.isArray(m.edges)) return null;
+    const groups = Array.isArray(m.groups) ? m.groups.filter((g) => g && g.id).map((g) => ({ id: String(g.id), name: String(g.name || ''), color: PALETTE.some((p) => p.key === g.color) ? g.color : 'amber' })) : [];
+    const gids = new Set(groups.map((g) => g.id));
+    const nodes = m.nodes.filter((n) => n && n.id).map((n) => ({
+      id: String(n.id), text: String(n.text ?? ''), x: +n.x || 0, y: +n.y || 0,
+      group: gids.has(n.group) ? n.group : null, problem: !!n.problem,
+    }));
+    const nids = new Set(nodes.map((n) => n.id));
+    const seen = new Set();
+    const edges = m.edges.filter((e) => e && nids.has(e.from) && nids.has(e.to) && e.from !== e.to).filter((e) => {
+      const k = e.from + '>' + e.to; if (seen.has(k)) return false; seen.add(k); return true;
+    }).map((e) => ({ id: String(e.id || uid()), from: e.from, to: e.to, sign: ['+', '-', '?'].includes(e.sign) ? e.sign : '?', bend: +e.bend || 0, delay: !!e.delay, note: String(e.note || '') }));
+    return { version: 1, title: String(m.title || ''), credit: String(m.credit || ''), nodes, edges, groups };
+  }
+  function checkpoint() {
+    undoStack.push(JSON.stringify(model));
+    if (undoStack.length > 200) undoStack.shift();
+    redoStack.length = 0;
+    updateHistoryButtons();
+  }
+  function restore(from, to) {
+    if (!from.length) return;
+    to.push(JSON.stringify(model));
+    model = JSON.parse(from.pop());
+    if (selection && !(selection.type === 'node' ? nodeById(selection.id) : edgeById(selection.id))) selection = null;
+    highlight = null;
+    save(); renderAll();
+  }
+  const undo = () => restore(undoStack, redoStack);
+  const redo = () => restore(redoStack, undoStack);
+  function updateHistoryButtons() {
+    $('undo').disabled = !undoStack.length;
+    $('redo').disabled = !redoStack.length;
+  }
+  function commit() { save(); renderAll(); }
+
+  /* ======================= Geometry ======================= */
+  const measureCtx = document.createElement('canvas').getContext('2d');
+  function wrapText(text) {
+    measureCtx.font = `500 14px ${FONT}`;
+    const out = [];
+    for (const para of (text || '').split('\n')) {
+      const words = para.split(/\s+/).filter(Boolean);
+      if (!words.length) { out.push(''); continue; }
+      let line = '';
+      for (const w of words) {
+        const t = line ? line + ' ' + w : w;
+        if (line && measureCtx.measureText(t).width > 120) { out.push(line); line = w; } else line = t;
+      }
+      out.push(line);
+    }
+    while (out.length > 1 && out[out.length - 1] === '') out.pop();
+    return out.length ? out : [''];
+  }
+  function computeGeo() {
+    geo.clear();
+    for (const n of model.nodes) {
+      const lines = wrapText(n.text);
+      const w = Math.max(40, ...lines.map((l) => measureCtx.measureText(l).width));
+      geo.set(n.id, { lines, rx: Math.max(62, w / 2 + 30), ry: Math.max(34, lines.length * 9 + 20) });
+    }
+  }
+  function boundary(n, g, tx, ty, pad = 0) {
+    let dx = tx - n.x, dy = ty - n.y;
+    if (!dx && !dy) dx = 1;
+    const t = 1 / Math.sqrt((dx / (g.rx + pad)) ** 2 + (dy / (g.ry + pad)) ** 2);
+    return { x: n.x + dx * t, y: n.y + dy * t };
+  }
+  function edgeGeom(e) {
+    const a = nodeById(e.from), b = nodeById(e.to);
+    const ga = geo.get(a.id), gb = geo.get(b.id);
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const cx = mx + nx * e.bend * 2, cy = my + ny * e.bend * 2;
+    const s = boundary(a, ga, cx, cy, 2), t = boundary(b, gb, cx, cy, 3);
+    const lx = 0.25 * s.x + 0.5 * cx + 0.25 * t.x, ly = 0.25 * s.y + 0.5 * cy + 0.25 * t.y;
+    return { d: `M${s.x.toFixed(1)},${s.y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${t.x.toFixed(1)},${t.y.toFixed(1)}`, lx, ly, nx, ny, mx, my, s, c: { x: cx, y: cy }, t };
+  }
+  function bbox(pad) {
+    if (!model.nodes.length) return { x: 0, y: 0, w: 400, h: 300 };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of model.nodes) {
+      const g = geo.get(n.id);
+      x0 = Math.min(x0, n.x - g.rx); x1 = Math.max(x1, n.x + g.rx);
+      y0 = Math.min(y0, n.y - g.ry); y1 = Math.max(y1, n.y + g.ry);
+    }
+    for (const e of model.edges) {
+      const { lx, ly } = edgeGeom(e);
+      x0 = Math.min(x0, lx - 14); x1 = Math.max(x1, lx + 14); y0 = Math.min(y0, ly - 14); y1 = Math.max(y1, ly + 14);
+    }
+    return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2 };
+  }
+  function toWorld(clientX, clientY) {
+    const r = svg.getBoundingClientRect();
+    return { x: (clientX - r.left - view.x) / view.k, y: (clientY - r.top - view.y) / view.k };
+  }
+
+  /* ======================= Loops (feedback) ======================= */
+  function findLoops() {
+    const ids = model.nodes.map((n) => n.id);
+    const idx = new Map(ids.map((id, i) => [id, i]));
+    const out = new Map();
+    for (const e of model.edges) { if (!out.has(e.from)) out.set(e.from, []); out.get(e.from).push(e); }
+    const loops = [], LIMIT = 60;
+    for (let s = 0; s < ids.length && loops.length < LIMIT; s++) {
+      const start = ids[s], stack = [], onPath = new Set([start]);
+      (function dfs(v) {
+        for (const e of out.get(v) || []) {
+          if (loops.length >= LIMIT) return;
+          if (e.to === start) loops.push([...stack, e]);
+          else if (idx.get(e.to) > s && !onPath.has(e.to)) {
+            onPath.add(e.to); stack.push(e); dfs(e.to); stack.pop(); onPath.delete(e.to);
+          }
+        }
+      })(start);
+    }
+    const counter = { R: 0, B: 0, '?': 0 };
+    return loops.map((edges) => {
+      const neg = edges.filter((e) => e.sign === '-').length;
+      const type = edges.some((e) => e.sign === '?') ? '?' : (neg % 2 ? 'B' : 'R');
+      counter[type]++;
+      return { edges, type, name: (type === '?' ? 'C' : type) + counter[type], key: edges.map((e) => e.id).sort().join('|') };
+    });
+  }
+
+  /* ======================= Rendering: canvas ======================= */
+  function renderDefs(c) {
+    const head = (id, color) => `<marker id="${id}" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,1.5 L12,6 L0,10.5 z" fill="${color}"/></marker>`;
+    defs.innerHTML = head('ah', c.ink) + head('ah-acc', c.accent);
+  }
+  function colors() {
+    return {
+      ink: css('--text'), muted: css('--text-muted'), surface: css('--surface'), border: css('--border-strong'),
+      accent: css('--accent'), danger: css('--danger'), bg: css('--bg'), faint: css('--text-faint'),
+    };
+  }
+
+  // Delay mark: two short bars across the arrow (‖), between its start and its sign.
+  function delayMark(g, color, width) {
+    const u = 0.28, a = (1 - u) ** 2, b = 2 * u * (1 - u), q = u * u;
+    const px = a * g.s.x + b * g.c.x + q * g.t.x, py = a * g.s.y + b * g.c.y + q * g.t.y;
+    let tx = 2 * (1 - u) * (g.c.x - g.s.x) + 2 * u * (g.t.x - g.c.x);
+    let ty = 2 * (1 - u) * (g.c.y - g.s.y) + 2 * u * (g.t.y - g.c.y);
+    const len = Math.hypot(tx, ty) || 1; tx /= len; ty /= len;
+    const nx = -ty, ny = tx, half = 9, gap = 3;
+    const bar = (o) => `M${(px + tx * o - nx * half).toFixed(1)},${(py + ty * o - ny * half).toFixed(1)} L${(px + tx * o + nx * half).toFixed(1)},${(py + ty * o + ny * half).toFixed(1)}`;
+    return `<path d="${bar(-gap)} ${bar(gap)}" stroke="${color}" stroke-width="${width}" stroke-linecap="round" fill="none"><title>Delay: the effect shows up only after a while</title></path>`;
+  }
+
+  function renderCanvas(opts = {}) {
+    const c = colors();
+    computeGeo();
+    renderDefs(c);
+    const sel = opts.clean ? null : selection;
+    const hl = opts.clean ? null : highlight;
+    let edgesSvg = '', nodesSvg = '', signsSvg = '';
+
+    for (const e of model.edges) {
+      const g = edgeGeom(e);
+      const on = (sel && sel.type === 'edge' && sel.id === e.id) || (hl && hl.edges.has(e.id));
+      const col = on ? c.accent : c.ink;
+      edgesSvg += `<g class="edge" data-edge="${e.id}">` +
+        `<path class="ui-only" d="${g.d}" stroke="transparent" stroke-width="16" fill="none"/>` +
+        `<path d="${g.d}" stroke="${col}" stroke-width="${on ? 2.5 : 1.75}" fill="none" stroke-linecap="round" marker-end="url(#${on ? 'ah-acc' : 'ah'})"/>` +
+        (e.delay ? delayMark(g, col, on ? 2.5 : 2) : '') + `</g>`;
+      const symColor = e.sign === '?' ? c.accent : c.ink;
+      signsSvg += `<g class="sign" data-sign="${e.id}" transform="translate(${g.lx.toFixed(1)},${g.ly.toFixed(1)})">` +
+        `<title>${esc(SIGN_TEXT[e.sign])}${e.delay ? ', after a delay' : ''}${e.note ? '\n' + esc(e.note) : ''}\n(click to change, drag to bend)</title>` +
+        `<circle r="12" fill="${c.surface}" stroke="${on ? c.accent : c.border}" stroke-width="${on ? 2 : 1}"/>` +
+        `<text text-anchor="middle" y="5.5" font-family="${esc(FONT)}" font-size="17" font-weight="700" fill="${symColor}">${SIGN_SYMBOL[e.sign]}</text></g>`;
+    }
+
+    for (const n of model.nodes) {
+      const g = geo.get(n.id);
+      const isSel = sel && sel.type === 'node' && sel.id === n.id;
+      const inLoop = hl && hl.nodes.has(n.id);
+      const group = n.group && groupById(n.group);
+      const fill = group ? paletteFill(group.color) : c.surface;
+      let stroke = c.border, sw = 1.25;
+      if (n.problem) { stroke = c.danger; sw = 2; }
+      if (inLoop) { stroke = c.accent; sw = 2; }
+      if (isSel) { stroke = c.accent; sw = 2.5; }
+      const lh = 18, top = -((g.lines.length - 1) * lh) / 2 + 5;
+      const tspans = g.lines.map((l, i) => `<tspan x="0" y="${(top + i * lh).toFixed(1)}">${esc(l) || '&#160;'}</tspan>`).join('');
+      const glow = group ? `<ellipse rx="${g.rx + 10}" ry="${g.ry + 10}" fill="${fill}" opacity=".55"/>` : '';
+      const badge = n.problem
+        ? `<g transform="translate(${(g.rx * 0.78).toFixed(1)},${(-g.ry * 0.72).toFixed(1)})"><title>Marked as a problem</title><circle r="11" fill="${c.danger}" stroke="${c.surface}" stroke-width="2"/><text text-anchor="middle" y="5" font-family="${esc(FONT)}" font-size="14" font-weight="800" fill="#fff">!</text></g>`
+        : '';
+      nodesSvg += `<g class="node${isSel ? ' is-selected' : ''}" data-node="${n.id}" transform="translate(${n.x.toFixed(1)},${n.y.toFixed(1)})">` +
+        glow +
+        `<ellipse rx="${g.rx.toFixed(1)}" ry="${g.ry.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>` +
+        `<text text-anchor="middle" font-family="${esc(FONT)}" font-size="14" font-weight="500" fill="${c.ink}">${tspans}</text>` +
+        badge +
+        `<g class="handle ui-only" data-handle="${n.id}" transform="translate(${(g.rx + 2).toFixed(1)},0)"><title>Drag to another factor to connect</title>` +
+        `<circle r="10" fill="${c.accent}" stroke="${c.surface}" stroke-width="2"/><path d="M-4.5,0 H4 M0.5,-3.5 L4,0 L0.5,3.5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>` +
+        `</g>`;
+    }
+
+    let temp = '';
+    if (!opts.clean && drag && drag.type === 'connect' && drag.moved) {
+      const a = nodeById(drag.from), ga = geo.get(a.id);
+      const target = drag.target && nodeById(drag.target);
+      const end = target ? boundary(target, geo.get(target.id), a.x, a.y, 3) : drag.pt;
+      const s = boundary(a, ga, end.x, end.y, 2);
+      temp = `<path class="ui-only" d="M${s.x},${s.y} L${end.x},${end.y}" stroke="${c.accent}" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#ah-acc)"/>`;
+    }
+
+    world.innerHTML = `<g>${edgesSvg}</g><g>${nodesSvg}</g><g>${signsSvg}</g>${temp}`;
+    applyView();
+    $('empty').hidden = model.nodes.length > 0;
+  }
+
+  function applyView() {
+    world.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
+    const s = 24 * view.k;
+    svg.style.backgroundSize = `${s}px ${s}px`;
+    svg.style.backgroundPosition = `${view.x}px ${view.y}px`;
+  }
+
+  /* ======================= Rendering: sidebar & status ======================= */
+  function renderInspector() {
+    const box = $('inspector');
+    if (selection && selection.type === 'node') {
+      const n = nodeById(selection.id);
+      const ins = model.edges.filter((e) => e.to === n.id).length, outs = model.edges.filter((e) => e.from === n.id).length;
+      box.innerHTML = `
+        <div class="section-head"><h2 class="section-label">Factor</h2>
+          <span class="section-why">Something that can grow or shrink. ${ins} arrow${ins === 1 ? '' : 's'} in, ${outs} out.</span></div>
+        <div class="field">
+          <label class="field-label" for="node-text">Name</label>
+          <textarea class="textarea" id="node-text" rows="2" style="min-height:60px">${esc(n.text)}</textarea>
+          <span class="field-hint">Shift+Enter on the canvas starts a new line in the bubble.</span>
+        </div>
+        <div class="field">
+          <div class="field-head"><span class="field-label">Background</span><span class="field-hint">marks which side it balances</span></div>
+          <div class="swatches" id="node-swatches">
+            <button class="swatch" data-group="" aria-pressed="${!n.group}" title="No colour" style="background:var(--surface)"><svg class="icon"><use href="#i-none"/></svg></button>
+            ${model.groups.map((g) => `<button class="swatch" data-group="${g.id}" aria-pressed="${n.group === g.id}" title="${esc(g.name || 'Unnamed colour')}" style="background:${paletteFill(g.color)}"></button>`).join('')}
+          </div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="node-problem" ${n.problem ? 'checked' : ''}>
+          <span><strong>This is the problem</strong><small>Red outline and a ! badge — the outcome you want to change.</small></span></label>
+        <div class="action">
+          <button class="btn btn--secondary btn--sm" id="node-delete"><svg class="icon"><use href="#i-trash"/></svg>Delete factor</button>
+          <span class="action-note">Its arrows go too.</span>
+        </div>`;
+      const ta = $('node-text');
+      ta.addEventListener('focus', checkpoint, { once: true });
+      ta.addEventListener('input', () => { n.text = ta.value; save(); renderCanvas(); renderLoops(); });
+      box.querySelectorAll('#node-swatches .swatch').forEach((b) => b.addEventListener('click', () => {
+        checkpoint(); n.group = b.dataset.group || null; commit();
+      }));
+      $('node-problem').addEventListener('change', (ev) => { checkpoint(); n.problem = ev.target.checked; commit(); });
+      $('node-delete').addEventListener('click', deleteSelection);
+    } else if (selection && selection.type === 'edge') {
+      const e = edgeById(selection.id);
+      const reverse = model.edges.some((x) => x.from === e.to && x.to === e.from);
+      box.innerHTML = `
+        <div class="section-head"><h2 class="section-label">Arrow</h2>
+          <span class="section-why">Which way the influence goes, and how.</span></div>
+        <div class="edge-title">${esc(label(nodeById(e.from)))} <svg class="icon"><use href="#i-arrow"/></svg> ${esc(label(nodeById(e.to)))}</div>
+        <div class="field">
+          <span class="field-label">Effect</span>
+          <div class="seg" id="edge-sign">
+            ${['+', '-', '?'].map((s) => `<button data-sign="${s}" aria-pressed="${e.sign === s}" title="${esc(SIGN_TEXT[s])}"><b>${SIGN_SYMBOL[s]}</b>${{ '+': 'grow together', '-': 'opposite', '?': 'a choice' }[s]}</button>`).join('')}
+          </div>
+          <span class="field-hint">${esc(SIGN_TEXT[e.sign])}. Keys <kbd>+</kbd> <kbd>-</kbd> <kbd>?</kbd> work too.</span>
+        </div>
+        <div class="field">
+          <label class="field-label" for="edge-note">${e.sign === '?' ? 'The choice to talk through' : 'Notes'}</label>
+          <textarea class="textarea" id="edge-note" rows="3" placeholder="${e.sign === '?' ? 'What are the options? What does each lead to? Who decides, and by when?' : 'Why we think this holds, or what we saw.'}">${esc(e.note || '')}</textarea>
+        </div>
+        <label class="toggle toggle--delay"><input type="checkbox" id="edge-delay" ${e.delay ? 'checked' : ''}>
+          <span><strong>Delay ‖</strong><small>The effect shows up only after a while. Key <kbd>D</kbd>.</small></span></label>
+        <div class="action">
+          <button class="btn btn--secondary btn--sm" id="edge-reverse" ${reverse ? 'disabled title="The opposite arrow already exists"' : ''}><svg class="icon"><use href="#i-swap"/></svg>Reverse</button>
+          <button class="btn btn--secondary btn--sm" id="edge-straight"><svg class="icon"><use href="#i-arrow"/></svg>Straighten</button>
+          <button class="btn btn--secondary btn--sm" id="edge-delete"><svg class="icon"><use href="#i-trash"/></svg>Delete</button>
+        </div>
+        <span class="action-note">Drag the sign on the canvas to bend the arrow around other bubbles.</span>`;
+      box.querySelectorAll('#edge-sign button').forEach((b) => b.addEventListener('click', () => setSign(e, b.dataset.sign)));
+      $('edge-reverse').addEventListener('click', () => reverseEdge(e));
+      const note = $('edge-note');
+      note.addEventListener('focus', checkpoint, { once: true });
+      note.addEventListener('input', () => { e.note = note.value; save(); renderChoices(); });
+      $('edge-delay').addEventListener('change', (ev) => { checkpoint(); e.delay = ev.target.checked; commit(); });
+      $('edge-straight').addEventListener('click', () => { checkpoint(); e.bend = 0; commit(); });
+      $('edge-delete').addEventListener('click', deleteSelection);
+    } else {
+      box.innerHTML = `
+        <div class="section-head"><h2 class="section-label">How to model</h2>
+          <span class="section-why">Factors in bubbles, arrows for what drives what.</span></div>
+        <ul class="howto">
+          <li><svg class="icon"><use href="#i-plus-circle"/></svg><span><strong>Add a factor</strong> — double-click empty canvas, type, Enter.</span></li>
+          <li><svg class="icon"><use href="#i-link"/></svg><span><strong>Connect</strong> — drag the <b style="color:var(--accent)">→</b> handle on a bubble onto another. Or hold <kbd>Shift</kbd> and drag.</span></li>
+          <li><svg class="icon"><use href="#i-move"/></svg><span><strong>Arrange</strong> — drag bubbles; drag a sign to bend its arrow; drag empty space to pan.</span></li>
+          <li><svg class="icon"><use href="#i-pen"/></svg><span><strong>Edit</strong> — double-click a bubble to rename. Select and press <kbd>Delete</kbd> to remove.</span></li>
+        </ul>
+        <div class="sign-key">
+          <span class="sign-dot">+</span><span>Grow together — when one grows, so does the other.</span>
+          <span class="sign-dot">−</span><span>Opposite — when one grows, the other shrinks.</span>
+          <span class="sign-dot is-unknown">?</span><span>A choice — the effect depends on a decision we make. Talk it through and note the options. New arrows start here.</span>
+          <span class="sign-dot" style="border:0;background:none;letter-spacing:-1px">‖</span><span>Delay — the effect shows up only after a while. Select an arrow and tick Delay.</span>
+        </div>`;
+    }
+  }
+
+  function renderGroups() {
+    const box = $('groups');
+    const used = new Map();
+    model.nodes.forEach((n) => n.group && used.set(n.group, (used.get(n.group) || 0) + 1));
+    box.innerHTML = `
+      <div class="section-head"><h2 class="section-label">Background colours</h2>
+        <span class="section-why">Name what each colour means, e.g. the influences that counterbalance the problem.</span></div>
+      ${model.groups.map((g) => `
+        <div class="group-row" data-gid="${g.id}">
+          <button class="swatch" data-cycle title="Change colour" style="background:${paletteFill(g.color)}"></button>
+          <div><input class="input" data-name value="${esc(g.name)}" placeholder="What this colour means" aria-label="Colour meaning">
+            <div class="group-count">${used.get(g.id) || 0} factor${used.get(g.id) === 1 ? '' : 's'}</div></div>
+          <button class="icon-btn" data-del aria-label="Remove colour" title="Remove colour (its factors turn white)"><svg class="icon"><use href="#i-trash"/></svg></button>
+        </div>`).join('')}
+      <div class="action">
+        <button class="btn btn--secondary btn--sm" id="group-add" ${model.groups.length >= PALETTE.length ? 'disabled' : ''}><svg class="icon"><use href="#i-plus"/></svg>Add colour</button>
+        <span class="action-note">Then select a bubble and pick it.</span>
+      </div>`;
+    box.querySelectorAll('.group-row').forEach((row) => {
+      const g = groupById(row.dataset.gid);
+      const inp = row.querySelector('[data-name]');
+      inp.addEventListener('focus', checkpoint, { once: true });
+      inp.addEventListener('input', () => { g.name = inp.value; save(); });
+      inp.addEventListener('change', () => renderInspector());
+      row.querySelector('[data-cycle]').addEventListener('click', () => {
+        checkpoint();
+        const i = PALETTE.findIndex((p) => p.key === g.color);
+        g.color = PALETTE[(i + 1) % PALETTE.length].key;
+        commit();
+      });
+      row.querySelector('[data-del]').addEventListener('click', () => {
+        checkpoint();
+        model.groups = model.groups.filter((x) => x !== g);
+        model.nodes.forEach((n) => { if (n.group === g.id) n.group = null; });
+        commit();
+      });
+    });
+    $('group-add').addEventListener('click', () => {
+      checkpoint();
+      const free = PALETTE.find((p) => !model.groups.some((g) => g.color === p.key)) || PALETTE[0];
+      model.groups.push({ id: uid(), name: '', color: free.key });
+      commit();
+      const rows = box.querySelectorAll('[data-name]');
+      rows[rows.length - 1]?.focus();
+    });
+  }
+
+  let currentLoops = [];
+  function renderChoices() {
+    const box = $('choices');
+    const list = model.edges.filter((e) => e.sign === '?');
+    box.innerHTML = `
+      <div class="section-head"><h2 class="section-label">Choices to talk through</h2>
+        <span class="section-why">Each ? is a decision. Discuss the options, note them, then set + or − when you know.</span></div>
+      ${list.length ? `<div class="loops">${list.map((e) => `
+        <button class="loop-item" data-eid="${e.id}" aria-pressed="${selection && selection.id === e.id ? 'true' : 'false'}">
+          <span class="sign-dot is-unknown">?</span>
+          <span><strong style="color:var(--text);font-weight:600">${esc(label(nodeById(e.from)))} → ${esc(label(nodeById(e.to)))}</strong><br>
+          ${e.note ? esc(e.note.length > 110 ? e.note.slice(0, 110) + '…' : e.note) : '<span class="faint">No notes yet</span>'}</span>
+        </button>`).join('')}</div>`
+      : `<div class="muted" style="font-size:13px">No open choices. Every arrow has a + or −.</div>`}`;
+    box.querySelectorAll('[data-eid]').forEach((b) => b.addEventListener('click', () => {
+      select({ type: 'edge', id: b.dataset.eid });
+      renderChoices();
+      $('edge-note')?.focus();
+    }));
+  }
+
+  function renderLoops() {
+    renderChoices();
+    currentLoops = findLoops();
+    if (highlight && !currentLoops.some((l) => l.key === highlight.key)) { highlight = null; renderCanvas(); }
+    const box = $('loops');
+    const pillClass = { R: 'pill--warn', B: 'pill--ok', '?': 'pill--accent' };
+    box.innerHTML = `
+      <div class="section-head"><h2 class="section-label">Feedback loops</h2>
+        <span class="section-why">R reinforces itself (even number of −). B balances (odd number of −). C goes through a choice: what it does depends on the decision. ‖ means a delay slows the loop down.</span></div>
+      ${currentLoops.length ? `<div class="loops">${currentLoops.map((l, i) => `
+        <button class="loop-item" data-i="${i}" aria-pressed="${highlight && highlight.key === l.key ? 'true' : 'false'}">
+          <span class="pill ${pillClass[l.type]}" title="${l.edges.some((e) => e.delay) ? 'Has a delay: slow to show its effect' : ''}">${l.name}${l.edges.some((e) => e.delay) ? ' ‖' : ''}</span>
+          <span>${l.edges.map((e) => esc(label(nodeById(e.from)))).join(' → ')} → ${esc(label(nodeById(l.edges[0].from)))}</span>
+        </button>`).join('')}</div>
+        <span class="field-hint">Click a loop to trace it on the canvas.</span>`
+      : `<div class="muted" style="font-size:13px">No loops yet. A loop appears when arrows lead back to where they started.</div>`}`;
+    box.querySelectorAll('.loop-item').forEach((b) => b.addEventListener('click', () => {
+      const l = currentLoops[+b.dataset.i];
+      if (highlight && highlight.key === l.key) highlight = null;
+      else highlight = { key: l.key, edges: new Set(l.edges.map((e) => e.id)), nodes: new Set(l.edges.map((e) => e.from)) };
+      renderCanvas(); renderLoops();
+    }));
+    renderStatus();
+  }
+
+  function renderStatus() {
+    const nn = model.nodes.length, ne = model.edges.length;
+    $('counts').textContent = `${nn} factor${nn === 1 ? '' : 's'} · ${ne} arrow${ne === 1 ? '' : 's'}`;
+    const r = currentLoops.filter((l) => l.type === 'R').length;
+    const b = currentLoops.filter((l) => l.type === 'B').length;
+    const u = currentLoops.filter((l) => l.type === '?').length;
+    $('loop-pills').innerHTML =
+      (r ? `<span class="pill pill--warn" title="Reinforcing loops amplify change, for better or worse"><svg class="icon"><use href="#i-loop"/></svg>${r} reinforcing</span>` : '') +
+      (b ? `<span class="pill pill--ok" title="Balancing loops pull back towards a level"><svg class="icon"><use href="#i-loop"/></svg>${b} balancing</span>` : '') +
+      (u ? `<span class="pill pill--accent" title="Loops through a ? choice: what they do depends on the decision"><svg class="icon"><use href="#i-loop"/></svg>${u} via a choice</span>` : '');
+    if ($('title') !== document.activeElement) $('title').value = model.title || '';
+    $('credit').textContent = model.credit || '';
+    $('credit').title = model.credit || '';
+    document.title = (model.title ? model.title + ' · ' : '') + 'Causal modeling';
+  }
+
+  function renderAll() {
+    renderCanvas();
+    renderInspector();
+    renderGroups();
+    renderLoops();
+    updateHistoryButtons();
+  }
+
+  /* ======================= Model operations ======================= */
+  function select(sel) {
+    const same = (selection && sel && selection.type === sel.type && selection.id === sel.id) || (!selection && !sel);
+    selection = sel;
+    if (!same) { renderCanvas(); renderInspector(); }
+  }
+  function addNode(x, y) {
+    checkpoint();
+    const n = { id: uid(), text: '', x, y, group: null, problem: false };
+    model.nodes.push(n);
+    selection = { type: 'node', id: n.id };
+    commit();
+    startEdit(n.id, true);
+  }
+  function addEdge(from, to) {
+    if (from === to) return;
+    if (model.edges.some((e) => e.from === from && e.to === to)) { toast('These two are already connected this way.'); return; }
+    checkpoint();
+    const rev = model.edges.find((e) => e.from === to && e.to === from);
+    const e = { id: uid(), from, to, sign: '?', bend: rev ? 35 : 0, delay: false, note: '' };
+    if (rev && Math.abs(rev.bend) < 10) rev.bend = 35;
+    model.edges.push(e);
+    selection = { type: 'edge', id: e.id };
+    commit();
+  }
+  function setSign(e, s) {
+    if (e.sign === s) return;
+    checkpoint(); e.sign = s; commit();
+  }
+  function reverseEdge(e) {
+    if (model.edges.some((x) => x.from === e.to && x.to === e.from)) return;
+    checkpoint();
+    [e.from, e.to] = [e.to, e.from];
+    e.bend = -e.bend;
+    commit();
+  }
+  function deleteSelection() {
+    if (!selection) return;
+    checkpoint();
+    if (selection.type === 'node') {
+      model.nodes = model.nodes.filter((n) => n.id !== selection.id);
+      model.edges = model.edges.filter((e) => e.from !== selection.id && e.to !== selection.id);
+    } else {
+      model.edges = model.edges.filter((e) => e.id !== selection.id);
+    }
+    selection = null;
+    commit();
+  }
+  function replaceModel(m, message) {
+    checkpoint();
+    model = m; selection = null; highlight = null;
+    commit(); fit();
+    if (message) toast(message);
+  }
+
+  /* ======================= Inline text editing ======================= */
+  function startEdit(id, isNew = false) {
+    finishEdit(true);
+    const n = nodeById(id);
+    if (!n) return;
+    if (!isNew) checkpoint();
+    editing = { id, isNew, before: n.text };
+    const ta = document.createElement('textarea');
+    ta.className = 'node-editor';
+    ta.value = n.text;
+    ta.rows = Math.max(2, n.text.split('\n').length);
+    ta.placeholder = 'Name the factor';
+    main.appendChild(ta);
+    const place = () => {
+      ta.style.left = `${n.x * view.k + view.x - 95}px`;
+      ta.style.top = `${n.y * view.k + view.y - ta.offsetHeight / 2}px`;
+    };
+    place();
+    ta.focus(); ta.select();
+    ta.addEventListener('input', () => { ta.rows = Math.max(2, ta.value.split('\n').length); place(); });
+    ta.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); finishEdit(true); }
+      if (ev.key === 'Escape') { ev.preventDefault(); finishEdit(false); }
+    });
+    ta.addEventListener('blur', () => finishEdit(true));
+    editing.el = ta;
+  }
+  function finishEdit(keep) {
+    if (!editing) return;
+    const { id, isNew, el, before } = editing;
+    editing = null;
+    const n = nodeById(id);
+    const text = el.value.replace(/[ \t]+\n/g, '\n').trim();
+    el.remove();
+    if (!n) return;
+    if (!isNew && (!keep || !text || text === before)) {
+      undoStack.pop(); updateHistoryButtons();   // nothing changed: drop the undo step
+    } else if (keep && text) n.text = text;
+    else {
+      model.nodes = model.nodes.filter((x) => x.id !== id);
+      model.edges = model.edges.filter((e) => e.from !== id && e.to !== id);
+      if (selection && selection.id === id) selection = null;
+      if (isNew && !keep) undoStack.pop();   // nothing to undo: the bubble never existed
+    }
+    commit();
+  }
+
+  /* ======================= Pointer interaction ======================= */
+  svg.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    finishEdit(true);
+    const pt = toWorld(ev.clientX, ev.clientY);
+    const handle = ev.target.closest('[data-handle]');
+    const signEl = ev.target.closest('[data-sign]');
+    const nodeEl = ev.target.closest('[data-node]');
+    const edgeEl = ev.target.closest('[data-edge]');
+    svg.setPointerCapture(ev.pointerId);
+
+    if (handle || (nodeEl && ev.shiftKey)) {
+      const id = (handle || nodeEl).dataset.handle || nodeEl.dataset.node;
+      drag = { type: 'connect', from: id, pt, moved: false, target: null };
+      svg.classList.add('is-connecting');
+      select({ type: 'node', id });
+    } else if (signEl) {
+      const e = edgeById(signEl.dataset.sign);
+      drag = { type: 'sign', id: e.id, start: pt, moved: false, wasSelected: selection && selection.id === e.id };
+      select({ type: 'edge', id: e.id });
+    } else if (nodeEl) {
+      const n = nodeById(nodeEl.dataset.node);
+      drag = { type: 'node', id: n.id, dx: pt.x - n.x, dy: pt.y - n.y, start: pt, moved: false };
+      select({ type: 'node', id: n.id });
+    } else if (edgeEl) {
+      drag = null;
+      select({ type: 'edge', id: edgeEl.dataset.edge });
+    } else {
+      drag = { type: 'pan', sx: ev.clientX, sy: ev.clientY, vx: view.x, vy: view.y, moved: false };
+      svg.classList.add('is-panning');
+    }
+  });
+
+  svg.addEventListener('pointermove', (ev) => {
+    if (!drag) return;
+    const pt = toWorld(ev.clientX, ev.clientY);
+    if (drag.type === 'pan') {
+      view.x = drag.vx + ev.clientX - drag.sx; view.y = drag.vy + ev.clientY - drag.sy;
+      drag.moved = drag.moved || Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 3;
+      applyView();
+    } else if (drag.type === 'node') {
+      if (!drag.moved && Math.hypot(pt.x - drag.start.x, pt.y - drag.start.y) * view.k < 3) return;
+      if (!drag.moved) { checkpoint(); drag.moved = true; }
+      const n = nodeById(drag.id);
+      n.x = Math.round(pt.x - drag.dx); n.y = Math.round(pt.y - drag.dy);
+      renderCanvas();
+    } else if (drag.type === 'sign') {
+      if (!drag.moved && Math.hypot(pt.x - drag.start.x, pt.y - drag.start.y) * view.k < 3) return;
+      if (!drag.moved) { checkpoint(); drag.moved = true; }
+      const e = edgeById(drag.id), g = edgeGeom(e);
+      e.bend = Math.round((pt.x - g.mx) * g.nx + (pt.y - g.my) * g.ny);
+      if (Math.abs(e.bend) < 6) e.bend = 0;   // snap to straight
+      renderCanvas();
+    } else if (drag.type === 'connect') {
+      drag.pt = pt; drag.moved = true;
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+      const t = hit && hit.closest && hit.closest('[data-node]');
+      drag.target = t && t.dataset.node !== drag.from ? t.dataset.node : null;
+      renderCanvas();
+    }
+  });
+
+  function endPointer() {
+    if (!drag) return;
+    const d = drag; drag = null;
+    svg.classList.remove('is-panning', 'is-connecting');
+    if (d.type === 'connect') {
+      if (d.target) addEdge(d.from, d.target); else renderCanvas();
+    } else if (d.type === 'sign' && !d.moved) {
+      // A click on a sign cycles it (first click on an unselected arrow only selects it).
+      if (d.wasSelected) { const e = edgeById(d.id); setSign(e, NEXT_SIGN[e.sign]); }
+    } else if (d.moved && (d.type === 'node' || d.type === 'sign')) {
+      commit();
+    } else if (d.type === 'pan' && !d.moved) {
+      if (highlight) { highlight = null; renderLoops(); }
+      select(null);
+    }
+  }
+  svg.addEventListener('pointerup', endPointer);
+  svg.addEventListener('pointercancel', endPointer);
+
+  svg.addEventListener('dblclick', (ev) => {
+    // Pointer capture retargets clicks to the <svg>, so hit-test where the pointer really is.
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    if (!hit || !svg.contains(hit)) return;
+    const nodeEl = hit.closest('[data-node]');
+    if (nodeEl) { startEdit(nodeEl.dataset.node); return; }
+    if (hit.closest('[data-sign],[data-edge]')) return;
+    const pt = toWorld(ev.clientX, ev.clientY);
+    addNode(Math.round(pt.x), Math.round(pt.y));
+  });
+
+  svg.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    finishEdit(true);
+    if (ev.ctrlKey || ev.metaKey) {
+      const r = svg.getBoundingClientRect();
+      zoomAt(ev.clientX - r.left, ev.clientY - r.top, Math.exp(-ev.deltaY * (ev.ctrlKey && !ev.metaKey ? 0.01 : 0.0025)));
+    } else {
+      view.x -= ev.deltaX; view.y -= ev.deltaY; applyView();
+    }
+  }, { passive: false });
+
+  function zoomAt(sx, sy, factor) {
+    const k = Math.min(3, Math.max(0.2, view.k * factor));
+    view.x = sx - (sx - view.x) * (k / view.k);
+    view.y = sy - (sy - view.y) * (k / view.k);
+    view.k = k;
+    applyView();
+  }
+  function zoomCenter(f) { const r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, f); }
+  function fit() {
+    computeGeo();
+    const r = svg.getBoundingClientRect();
+    if (!model.nodes.length) { view = { x: r.width / 2, y: r.height / 2, k: 1 }; applyView(); return; }
+    const bb = bbox(60);
+    const k = Math.min(r.width / bb.w, (r.height - 50) / bb.h, 1.3);
+    view = { k, x: (r.width - bb.w * k) / 2 - bb.x * k, y: (r.height - 50 - bb.h * k) / 2 - bb.y * k };
+    applyView();
+  }
+
+  /* ======================= Keyboard ======================= */
+  document.addEventListener('keydown', (ev) => {
+    const inField = ev.target.closest && ev.target.closest('input, textarea, select');
+    const mod = ev.metaKey || ev.ctrlKey;
+    if (mod && ev.key.toLowerCase() === 'z' && !inField) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+    if (mod && ev.key.toLowerCase() === 'y' && !inField) { ev.preventDefault(); redo(); return; }
+    if (inField || mod) return;
+    if ((ev.key === 'Delete' || ev.key === 'Backspace') && selection) { ev.preventDefault(); deleteSelection(); }
+    else if (ev.key === 'Escape') { highlight = null; select(null); renderLoops(); }
+    else if (selection && selection.type === 'edge') {
+      const e = edgeById(selection.id);
+      if (ev.key === '+' || ev.key === '=') setSign(e, '+');
+      else if (ev.key === '-' || ev.key === '_') setSign(e, '-');
+      else if (ev.key === '?' || ev.key === '/') setSign(e, '?');
+      else if (ev.key.toLowerCase() === 'r') reverseEdge(e);
+      else if (ev.key.toLowerCase() === 'd') { checkpoint(); e.delay = !e.delay; commit(); }
+    } else if (selection && selection.type === 'node' && (ev.key === 'Enter' || ev.key === 'F2')) {
+      ev.preventDefault(); startEdit(selection.id);
+    }
+  });
+
+  /* ======================= Files & image ======================= */
+  const fileName = (ext) => ((model.title || 'causal-model').trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'causal-model') + ext;
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  $('save-file').addEventListener('click', () => {
+    download(new Blob([JSON.stringify(model, null, 2)], { type: 'application/json' }), fileName('.json'));
+    toast('Saved ' + fileName('.json') + ' to your downloads.');
+  });
+  $('open-file').addEventListener('click', () => $('file-input').click());
+  $('file-input').addEventListener('change', async (ev) => {
+    const f = ev.target.files[0]; ev.target.value = '';
+    if (!f) return;
+    try {
+      const m = normalize(JSON.parse(await f.text()));
+      if (!m) throw new Error('not a model');
+      replaceModel(m, `Opened ${f.name}. Undo brings back the previous model.`);
+    } catch (_) { toast('That file is not a causal model saved from this tool.'); }
+  });
+  $('save-image').addEventListener('click', () => {
+    if (!model.nodes.length) { toast('Add a factor first — there is nothing to draw yet.'); return; }
+    renderCanvas({ clean: true });
+    const c = colors();
+    const bb = bbox(40);
+    const titleH = (model.title ? 44 : 0) + (model.credit ? 22 : 0);
+    const clone = svg.cloneNode(true);
+    clone.querySelectorAll('.ui-only').forEach((x) => x.remove());
+    clone.removeAttribute('class'); clone.removeAttribute('style'); clone.removeAttribute('id');
+    const w = clone.querySelector('#world');
+    w.setAttribute('transform', `translate(0,${titleH})`);
+    clone.setAttribute('viewBox', `${bb.x} ${bb.y} ${bb.w} ${bb.h + titleH}`);
+    clone.setAttribute('width', bb.w); clone.setAttribute('height', bb.h + titleH);
+    const ns = 'http://www.w3.org/2000/svg';
+    const bg = document.createElementNS(ns, 'rect');
+    Object.entries({ x: bb.x, y: bb.y, width: bb.w, height: bb.h + titleH, fill: c.bg }).forEach(([k, v]) => bg.setAttribute(k, v));
+    clone.insertBefore(bg, clone.firstChild.nextSibling);
+    if (model.title) {
+      const t = document.createElementNS(ns, 'text');
+      Object.entries({ x: bb.x + 24, y: bb.y + 34, 'font-family': FONT, 'font-size': 20, 'font-weight': 700, fill: c.ink }).forEach(([k, v]) => t.setAttribute(k, v));
+      t.textContent = model.title;
+      clone.appendChild(t);
+    }
+    if (model.credit) {
+      const t = document.createElementNS(ns, 'text');
+      Object.entries({ x: bb.x + 24, y: bb.y + (model.title ? 58 : 30), 'font-family': FONT, 'font-size': 13, fill: c.muted }).forEach(([k, v]) => t.setAttribute(k, v));
+      t.textContent = model.credit;
+      clone.appendChild(t);
+    }
+    renderCanvas();
+    const img = new Image();
+    img.onload = () => {
+      const scale = 2, cv = document.createElement('canvas');
+      cv.width = Math.ceil(bb.w * scale); cv.height = Math.ceil((bb.h + titleH) * scale);
+      const ctx = cv.getContext('2d'); ctx.scale(scale, scale); ctx.drawImage(img, 0, 0);
+      cv.toBlob((b) => { download(b, fileName('.png')); toast('Saved ' + fileName('.png') + ' to your downloads.'); });
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+  });
+
+  /* ======================= Misc wiring ======================= */
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('is-on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('is-on'), 2800);
+  }
+  $('undo').addEventListener('click', undo);
+  $('redo').addEventListener('click', redo);
+  $('fit').addEventListener('click', fit);
+  $('zoom-in').addEventListener('click', () => zoomCenter(1.2));
+  $('zoom-out').addEventListener('click', () => zoomCenter(1 / 1.2));
+  $('new-model').addEventListener('click', () => replaceModel(emptyModel(), 'Started a new model. Undo brings back the previous one.'));
+  const loadExample = (key) => {
+    const ex = EXAMPLES.find((x) => x.key === key);
+    if (ex) replaceModel(ex.make(), `Opened the example “${ex.make().title}”. Undo brings back what you had.`);
+  };
+  const picker = $('load-example');
+  picker.insertAdjacentHTML('beforeend', EXAMPLES.map((x) => `<option value="${x.key}">${esc(x.label)}</option>`).join(''));
+  picker.addEventListener('change', () => { loadExample(picker.value); picker.value = ''; });
+  $('empty-examples').innerHTML = EXAMPLES.map((x) => `<button class="btn btn--secondary btn--sm" data-ex="${x.key}"><svg class="icon"><use href="#i-sparkle"/></svg>${esc(x.short)}</button>`).join('');
+  $('empty-examples').addEventListener('click', (ev) => { const b = ev.target.closest('[data-ex]'); if (b) loadExample(b.dataset.ex); });
+  const titleInput = $('title');
+  titleInput.addEventListener('focus', checkpoint);
+  titleInput.addEventListener('input', () => { model.title = titleInput.value; save(); document.title = (model.title ? model.title + ' · ' : '') + 'Causal modeling'; });
+  titleInput.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') titleInput.blur(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderAll);
+  window.addEventListener('resize', () => applyView());
+
+  /* ======================= Info pane ======================= */
+  const PANE_KEY = 'causal-model-pane';
+  function setPane(open, remember = true) {
+    const app = document.querySelector('.app'), btn = $('toggle-pane');
+    const r = svg.getBoundingClientRect();
+    app.classList.toggle('is-collapsed', !open);
+    btn.setAttribute('aria-expanded', String(open));
+    const what = open ? 'Hide the info pane' : 'Show the info pane';
+    btn.setAttribute('aria-label', what); btn.title = what + ' (\\)';
+    // Keep the diagram still on screen while the canvas grows or shrinks on its left.
+    const r2 = svg.getBoundingClientRect();
+    view.x += r.left - r2.left; view.y += r.top - r2.top; applyView();
+    if (remember) { try { localStorage.setItem(PANE_KEY, open ? 'open' : 'closed'); } catch (_) { /* ignore */ } }
+  }
+  $('toggle-pane').addEventListener('click', () => setPane(document.querySelector('.app').classList.contains('is-collapsed')));
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== '\\' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.target.closest && ev.target.closest('input, textarea, select')) return;
+    ev.preventDefault();
+    $('toggle-pane').click();
+  });
+  try { if (localStorage.getItem(PANE_KEY) === 'closed') setPane(false, false); } catch (_) { /* ignore */ }
+
+  /* ======================= Start ======================= */
+  if (!load()) model = exampleQuality();
+  renderAll();
+  requestAnimationFrame(fit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { renderCanvas(); fit(); });
+})();
+</script>
+</body>
+</html>
