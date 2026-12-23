@@ -15,6 +15,7 @@ Live at https://qe-at-cgi-fi.github.io/causal-modeling/, or open `index.html` in
 
 ## Using it
 
+- **New model**: the button in the top bar (or at the bottom of the info pane) clears the canvas; undo brings the old one back. Save a file first to keep it.
 - **Add a factor**: double-click empty canvas, type, Enter (Shift+Enter for a new line).
 - **Connect**: drag the violet → handle on a bubble onto another bubble, or Shift-drag from a bubble.
 - **Change a sign**: select the arrow and click its sign to cycle + → − → ?, or press `+`, `-`, `?`.

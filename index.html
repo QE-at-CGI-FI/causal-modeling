@@ -200,6 +200,7 @@
       <span id="loop-pills" class="chips"></span>
       <button class="icon-btn" id="undo" aria-label="Undo" title="Undo (⌘Z)"><svg class="icon"><use href="#i-undo"/></svg></button>
       <button class="icon-btn" id="redo" aria-label="Redo" title="Redo (⇧⌘Z)"><svg class="icon"><use href="#i-redo"/></svg></button>
+      <button class="btn btn--secondary btn--sm" id="new-model-top" title="Start an empty model; undo brings back the current one"><svg class="icon"><use href="#i-file"/></svg><span class="btn-label">New model</span></button>
       <button class="btn btn--secondary btn--sm" id="save-file" title="Download the model as a .json file you can open here again"><svg class="icon"><use href="#i-download"/></svg><span class="btn-label">Save file</span></button>
       <button class="btn btn--secondary btn--sm" id="open-file" title="Open a .json model saved from this tool; replaces what is on the canvas"><svg class="icon"><use href="#i-upload"/></svg><span class="btn-label">Open file</span></button>
       <button class="btn btn--primary btn--sm" id="save-image" title="Download the diagram as a PNG for slides and documents"><svg class="icon"><use href="#i-image"/></svg><span class="btn-label">Image</span></button>
@@ -1138,7 +1139,9 @@
   $('fit').addEventListener('click', fit);
   $('zoom-in').addEventListener('click', () => zoomCenter(1.2));
   $('zoom-out').addEventListener('click', () => zoomCenter(1 / 1.2));
-  $('new-model').addEventListener('click', () => replaceModel(emptyModel(), 'Started a new model. Undo brings back the previous one.'));
+  const newModel = () => replaceModel(emptyModel(), 'Started a new model. Undo brings back the previous one.');
+  $('new-model').addEventListener('click', newModel);
+  $('new-model-top').addEventListener('click', newModel);
   const loadExample = (key) => {
     const ex = EXAMPLES.find((x) => x.key === key);
     if (ex) replaceModel(ex.make(), `Opened the example “${ex.make().title}”. Undo brings back what you had.`);
